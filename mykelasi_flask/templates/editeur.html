@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, jeton with context %}
+{% block titre %}Suivi des écoles & redevances{% endblock %}
+{% block contenu %}
+<header class="page-entete">
+  <div><p class="surtitre">Console Éditeur MyKELASI</p><h1>Suivi des écoles & redevances</h1></div>
+  <a href="#nouvelle" class="bouton bouton-principal" data-open="nouvelle">{{ icon('plus', 18) }} Nouvelle école</a>
+</header>
+<details class="atelier" id="nouvelle">
+  <summary>{{ icon('building', 18) }} Nouvel établissement</summary>
+  <form method="post" class="formulaire">
+    {{ jeton() }}
+    <div class="champs-deux">
+      <label>Nom de l’école <input name="nom" required></label>
+      <label>Code établissement <input name="code" required maxlength="30"></label>
+    </div>
+    <div class="champs-deux">
+      <label>Identifiant de la direction <input name="identifiant" required></label>
+      <label>Mot de passe <input name="mdp" type="password" required minlength="8" placeholder="8 caractères minimum"></label>
+    </div>
+    <div><button class="bouton bouton-principal" name="action" value="creer">Créer l’école et le compte direction</button></div>
+  </form>
+</details>
+<section id="ecoles">
+  <div class="stats">
+    <div class="carte stat"><small>Écoles clientes</small><strong>{{ lignes|length }} école{{ 's' if lignes|length != 1 }}</strong></div>
+    <div class="carte stat"><small>Élèves abonnés</small><strong class="texte-vert">{{ lignes|sum(attribute='actifs') }} actifs</strong></div>
+    <div class="carte stat"><small>Montant dû ce mois</small><strong class="texte-violet">{{ lignes|rejectattr('regle')|sum(attribute='du') }} $</strong></div>
+  </div>
+  <div class="carte liste">
+    {% for l in lignes %}
+    <div class="ligne-liste"><span><strong>{{ l.ecole.nom }}</strong><small class="code-ecole">{{ l.ecole.code }} · {{ l.actifs }} abonnés actifs</small></span>
+      {% if l.regle %}<span class="pastille ok">Réglé</span>
+      {% elif l.du %}<form method="post" class="actions-ligne">{{ jeton() }}<input type="hidden" name="ecole_id" value="{{ l.ecole.id }}"><strong class="texte-rouge">{{ l.du }} $ dus</strong><button class="bouton petit" name="action" value="regler">Marquer réglé</button></form>
+      {% else %}<small>Rien à payer</small>{% endif %}
+    </div>
+    {% else %}<div class="vide"><strong>Aucune école cliente</strong><p>Les établissements créés apparaîtront ici.</p></div>{% endfor %}
+  </div>
+</section>
+{% endblock %}

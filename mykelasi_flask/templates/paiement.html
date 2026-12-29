@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, jeton with context %}
+{% block titre %}Abonnement Mobile Money{% endblock %}
+{% block contenu %}
+<header class="page-entete">
+  <div><p class="surtitre">{{ vue.ecole.nom }} · Renouvellement</p><h1>Abonnement Mobile Money</h1></div>
+  <a class="bouton secondaire retour-mobile" href="{{ url_for('accueil') }}">{{ icon('back', 17) }} Cahier</a>
+</header>
+<div class="paiement-layout">
+  <form id="form-paiement" method="post" class="etapes-paiement">
+    {{ jeton() }}
+    <section class="carte panneau">
+      <h2>1. Sélectionner les élèves</h2>
+      <div class="choix-liste">
+        {% for e in eleves %}
+        <label class="choix-ligne">
+          <input type="radio" name="eleve_id" value="{{ e.id }}" {{ 'checked' if loop.first }} required>
+          <span><strong>{{ e.nom }}</strong><small>{{ 'Classe : ' ~ e.classe.nom if e.classe else 'Élève' }}</small></span>
+          {% set fin = vue.fins.get(e.id) %}
+          {% if fin and fin > vue.aujourdhui %}<span class="pastille ok">Actif · {{ fin|date_courte }}</span>
+          {% else %}<span class="pastille non">Expiré</span>{% endif %}
+        </label>
+        {% else %}<p class="vide">Aucun élève lié à ce compte.</p>{% endfor %}
+      </div>
+    </section>
+    <section class="carte panneau">
+      <h2>2. Choisir la formule</h2>
+      <div class="choix-formules">
+        {% for nom, t in tarifs.items() %}
+        <label class="choix-formule">
+          <span><strong>{{ nom|capitalize }}</strong><input type="radio" name="formule" value="{{ nom }}" data-price="{{ t[0] }}" {{ 'checked' if loop.first }} required></span>
+          <b>{{ t[0] }} $</b><small>{{ '30 jours par élève' if nom == 'mensuel' else '12 mois par élève' }}</small>
+        </label>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="carte panneau">
+      <h2>3. Coordonnées Mobile Money</h2>
+      <div class="choix-operateurs">
+        {% for o in operateurs %}
+        <label class="choix-operateur"><input type="radio" name="operateur" value="{{ o }}" {{ 'checked' if loop.first }} required><span>{{ o }}</span></label>
+        {% endfor %}
+      </div>
+      <div class="formulaire">
+        <label>Numéro Mobile Money <input name="telephone" type="tel" placeholder="Ex. : +243 812 345 678" required maxlength="30"></label>
+        <label>Référence de la transaction <input name="reference" placeholder="Référence du reçu" required maxlength="80"></label>
+        <small>Effectuez le paiement au numéro Mobile Money de l’école, puis saisissez la référence. La direction validera la demande.</small>
+      </div>
+    </section>
+  </form>
+  <div class="colonne-recap">
+    <section class="carte panneau recap">
+      <h2>Récapitulatif</h2>
+      <div class="recap-ligne"><span>Élève sélectionné</span><span>1 élève</span></div>
+      <div class="recap-ligne"><span>Opérateur</span><span data-recap-operateur>{{ operateurs[0] }}</span></div>
+      <div class="recap-total"><strong>Total</strong><b data-recap-total>{{ tarifs.values()|first|first }} $</b></div>
+      <button type="submit" form="form-paiement" class="bouton bouton-violet" {{ 'disabled' if not eleves }}>{{ icon('phone', 18) }} Envoyer pour validation</button>
+    </section>
+    <section class="carte panneau fond-doux">
+      <h2 class="titre-petit">Dernières demandes</h2>
+      {% for d in demandes|reverse %}
+      <div class="recu"><span><strong>{{ d.eleve.nom }}</strong><small>{{ d.formule|capitalize }} · {{ d.operateur }} · {{ d.reference }}</small></span>
+        <span class="pastille {{ 'ok' if d.statut == 'validée' else 'non' if d.statut == 'refusée' else '' }}">{{ d.statut }}</span></div>
+      {% else %}<p class="texte-doux">Aucune demande pour le moment.</p>{% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

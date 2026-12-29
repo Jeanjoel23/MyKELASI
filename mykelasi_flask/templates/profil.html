@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, jeton, sortie with context %}
+{% block titre %}Profil & paramètres{% endblock %}
+{% block contenu %}
+<header class="page-entete">
+  <div><p class="surtitre">{{ vue.ecole.nom }} · Compte {{ current_user.role }}</p><h1>Profil & paramètres</h1></div>
+  {{ sortie() }}
+</header>
+<div class="profil-layout">
+  <div class="colonne-recap">
+    <section class="carte panneau profil-identite">
+      <span class="avatar">{{ current_user.nom.split()[0][0]|upper }}{{ current_user.nom.split()[-1][0]|upper if current_user.nom.split()|length > 1 else '' }}</span>
+      <div><h2>{{ current_user.nom }}</h2><small>{{ current_user.identifiant }} · {{ {'admin':'Direction','eleve':'Élève','enseignant':'Enseignant','parent':'Parent','editeur':'Éditeur'}.get(current_user.role, current_user.role) }}</small></div>
+    </section>
+    {% if current_user.role == 'parent' %}
+    <section class="carte panneau">
+      <h2>Enfants reliés</h2>
+      <div class="choix-liste">
+        {% for e in current_user.enfants %}
+        <div class="choix-ligne"><span><strong>{{ e.nom }}</strong><small>{{ e.classe.nom if e.classe else 'Sans classe' }}</small></span>
+          {% set fin = vue.fins.get(e.id) %}
+          {% if fin and fin > vue.aujourdhui %}<span class="pastille ok">Actif · {{ fin|date_courte }}</span>{% else %}<span class="pastille non">Expiré</span>{% endif %}
+        </div>
+        {% else %}<p class="texte-doux">Aucun enfant relié pour le moment.</p>{% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+  <div class="colonne-recap">
+    <section class="carte panneau fond-doux">
+      <h2 class="titre-petit">Paramètres du compte</h2>
+      <p class="texte-doux">Modifiez le mot de passe de votre compte MyKELASI.</p>
+      <details class="panneau-depliable mot-profil">
+        <summary>{{ icon('refresh', 18) }} Changer le mot de passe</summary>
+        <form method="post" class="formulaire">
+          {{ jeton() }}
+          <label>Mot de passe actuel <input type="password" name="actuel" required autocomplete="current-password"></label>
+          <label>Nouveau mot de passe <input type="password" name="nouveau" required minlength="8" autocomplete="new-password"></label>
+          <label>Confirmer le mot de passe <input type="password" name="confirmation" required autocomplete="new-password"></label>
+          <div><button class="bouton bouton-principal">Enregistrer</button></div>
+        </form>
+      </details>
+    </section>
+    {{ sortie() }}
+  </div>
+</div>
+{% endblock %}

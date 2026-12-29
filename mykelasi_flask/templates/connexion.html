@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon with context %}
+{% block titre %}Connexion{% endblock %}
+{% block contenu %}
+<div class="livre">
+  <div class="reliure" aria-hidden="true">{% for n in range(7) %}<i></i>{% endfor %}</div>
+  <section class="livre-panneau">
+    <div class="livre-meta"><span class="pastille claire">{{ vue.annee }}</span><span>SaaS Multi-Écoles</span></div>
+    <div class="livre-presentation">
+      <img src="{{ url_for('static', filename='logo.jpg') }}" alt="Logo MyKELASI">
+      <div><h1>MyKELASI</h1>
+        <p class="description-longue">Le cahier numérique qui relie l’école, les enseignants, les élèves et leurs parents.</p>
+        <p class="description-courte">Cahier numérique scolaire</p>
+      </div>
+    </div>
+    <div class="livre-rubriques" aria-label="Rubriques">
+      {% for cle, nom in [('devoirs','Devoirs'),('cours','Cours'),('annonces','Annonces'),('resultats','Résultats')] %}
+      <span class="rubrique-{{ cle }}">{{ nom }}</span>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="livre-acces">
+    <div class="etiquette-entete">
+      <div><small>Étiquette d’accès</small><h2>Ouvrir mon cahier</h2></div>
+      {{ icon('book', 26) }}
+    </div>
+    <form method="post" class="form-connexion">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="code">Code de l’école</label>
+      <div class="champ-icone">{{ icon('school', 18) }}<input id="code" name="code" placeholder="Ex. : ECOLE-1" class="code-ecole" required autocomplete="organization"></div>
+      <label for="identifiant">Identifiant ou téléphone</label>
+      <input id="identifiant" name="identifiant" placeholder="Ex. : amina.diallo" required autocomplete="username">
+      <small class="aide">Compte élève, parent, enseignant ou direction</small>
+      <div class="ligne-label"><label for="mdp">Mot de passe</label>
+        <details class="aide-mot"><summary>Mot de passe oublié ?</summary><p>Contactez la direction de votre école pour faire réinitialiser votre mot de passe.</p></details>
+      </div>
+      <div class="champ-mot"><input id="mdp" name="mdp" type="password" placeholder="••••••••" required autocomplete="current-password">
+        <button type="button" class="voir-mot" data-password="mdp" aria-label="Afficher le mot de passe" aria-pressed="false">{{ icon('eye', 18) }}</button>
+      </div>
+      <button class="bouton bouton-principal" type="submit">Ouvrir mon cahier {{ icon('arrow', 18) }}</button>
+    </form>
+  </section>
+  <div class="livre-pied-mobile"><div class="barres-rubriques"><i></i><i></i><i></i><i></i></div><small>Accès par établissement · MyKELASI</small></div>
+</div>
+{% endblock %}

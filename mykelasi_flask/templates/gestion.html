@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, jeton with context %}
+{% block titre %}Administration de l’école{% endblock %}
+{% block contenu %}
+{% set eleves = users|selectattr('role','equalto','eleve')|list %}
+{% set actifs = fins.values()|reject('none')|select('gt', vue.aujourdhui)|list|length %}
+<div data-tabs data-default-tab="paiements">
+  <header class="page-entete">
+    <div><p class="surtitre">{{ vue.ecole.nom }}</p><h1>Administration de l’école</h1></div>
+    <div class="actions-entete">
+      <a href="#enregistrer-paiement" class="bouton bouton-principal" data-for-tab="paiements" data-open="enregistrer-paiement">{{ icon('plus', 18) }} Enregistrer un paiement</a>
+      <a href="#nouvelle-classe" class="bouton bouton-principal" data-for-tab="classes" data-open="nouvelle-classe">{{ icon('plus', 18) }} Nouvelle classe</a>
+      <a href="#nouveau-compte" class="bouton bouton-principal" data-for-tab="comptes" data-open="nouveau-compte">{{ icon('plus', 18) }} Nouveau compte</a>
+    </div>
+  </header>
+  <section data-panel="paiements" id="paiements" class="rubrique rubrique-resultats">
+    <div class="stats">
+      <div class="carte stat"><small>Élèves à jour</small><strong class="texte-vert">{{ actifs }} / {{ eleves|length }}</strong></div>
+      <div class="carte stat"><small>Accès bloqués</small><strong class="texte-rouge">{{ eleves|length - actifs }} élève{{ 's' if eleves|length - actifs != 1 }}</strong></div>
+      <div class="carte stat"><small>Tarifs actifs</small><strong>2 $/mois · 20 $/an</strong></div>
+    </div>
+    <details class="atelier" id="enregistrer-paiement">
+      <summary>{{ icon('wallet', 18) }} Enregistrer un paiement</summary>
+      <form method="post" class="formulaire">
+        {{ jeton() }}<input type="hidden" name="action" value="abonner">
+        <label>Élève <select name="user_id" required><option value="">Choisir un élève</option>{% for u in eleves %}<option value="{{ u.id }}">{{ u.nom }}{% if fins[u.id] %} · jusqu’au {{ fins[u.id]|date_courte }}{% endif %}</option>{% endfor %}</select></label>
+        <div class="champs-deux">
+          <label>Formule <select name="formule">{% for nom, t in tarifs.items() %}<option value="{{ nom }}">{{ nom|capitalize }} · {{ t[0] }} $</option>{% endfor %}</select></label>
+          <label>Référence <input name="reference" placeholder="Reçu ou référence Mobile Money" maxlength="80"></label>
+        </div>
+        <div><button class="bouton bouton-principal">Enregistrer le paiement</button></div>
+      </form>
+    </details>
+    {% if demandes %}
+    <div class="rubrique-entete"><h2>Demandes à valider</h2><span class="pastille nombre">{{ demandes|length }}</span></div>
+    <div class="carte liste">
+      {% for d in demandes %}
+      <div class="ligne-liste">
+        <span><strong>{{ d.eleve.nom }}</strong><small>{{ d.formule|capitalize }} · {{ d.operateur }} · {{ d.reference }}</small></span>
+        <form method="post" class="actions-ligne">{{ jeton() }}<input type="hidden" name="demande_id" value="{{ d.id }}">
+          <button class="bouton petit" name="action" value="valider">Valider</button>
+          <button class="bouton petit danger" name="action" value="refuser">Refuser</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="carte liste">
+      {% for u in eleves %}
+      <div class="ligne-liste">
+        <span><strong>{{ u.nom }}</strong><small>{{ u.classe.nom if u.classe else 'Sans classe' }} · {{ 'Abonnement actif' if fins[u.id] and fins[u.id] > vue.aujourdhui else 'Sans abonnement actif' }}</small></span>
+        {% if fins[u.id] and fins[u.id] > vue.aujourdhui %}<span class="pastille ok">Actif · {{ fins[u.id]|date_courte }}</span>
+        {% else %}<span class="pastille non">Expiré</span>{% endif %}
+      </div>
+      {% else %}<div class="vide"><strong>Aucun élève pour le moment</strong><p>Créez une classe puis un compte élève pour commencer.</p><a class="bouton secondaire" href="#classes">Voir les classes {{ icon('arrow', 16) }}</a></div>{% endfor %}
+    </div>
+  </section>
+  <section data-panel="classes" id="classes" class="rubrique rubrique-cours">
+    <details class="atelier" id="nouvelle-classe">
+      <summary>{{ icon('building', 18) }} Nouvelle classe</summary>
+      <form method="post" class="formulaire">
+        {{ jeton() }}<input type="hidden" name="action" value="classe">
+        <label>Nom de la classe <input name="nom" placeholder="Ex. : 6e année A" required maxlength="60"></label>
+        <div><button class="bouton bouton-principal">Créer la classe</button></div>
+      </form>
+    </details>
+    <div class="rubrique-entete"><h2>Classes</h2><span class="pastille nombre">{{ classes|length }}</span></div>
+    <div class="grille-publications">
+      {% for c in classes %}
+      <article class="carte publication"><h3>{{ c.nom }}</h3><small>{{ eleves|selectattr('classe_id','equalto',c.id)|list|length }} élève(s)</small></article>
+      {% else %}<div class="carte vide">{{ icon('building', 24) }}<div><strong>Aucune classe</strong><p>Ajoutez une classe avec le bouton Nouvelle classe.</p></div></div>{% endfor %}
+    </div>
+  </section>
+  <section data-panel="comptes" id="comptes" class="rubrique rubrique-devoirs">
+    <details class="atelier" id="nouveau-compte">
+      <summary>{{ icon('users', 18) }} Nouveau compte</summary>
+      <form method="post" class="formulaire">
+        {{ jeton() }}<input type="hidden" name="action" value="compte">
+        <div class="champs-deux">
+          <label>Rôle <select name="role"><option value="eleve">Élève</option><option value="enseignant">Enseignant</option><option value="parent">Parent</option></select></label>
+          <label>Classe de l’élève <select name="classe_id"><option value="">Sans classe</option>{% for c in classes %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select></label>
+        </div>
+        <div class="champs-deux">
+          <label>Nom complet <input name="nom" required maxlength="120"></label>
+          <label>Identifiant <input name="identifiant" required maxlength="60"></label>
+        </div>
+        <label>Mot de passe <input name="mdp" type="password" required minlength="8" placeholder="8 caractères minimum"></label>
+        <div><button class="bouton bouton-principal">Créer le compte</button></div>
+      </form>
+    </details>
+    <div class="rubrique-entete"><h2>Comptes</h2><span class="pastille nombre">{{ users|length }}</span></div>
+    <div class="carte liste">
+      {% for u in users %}
+      <div class="ligne-liste"><span><strong>{{ u.nom }}</strong><small>{{ u.identifiant }}{% if u.classe %} · {{ u.classe.nom }}{% endif %}{% for c in u.classes %} · {{ c.nom }}{% endfor %}{% for e in u.enfants %} · {{ e.nom }}{% endfor %}</small></span>
+        <span class="pastille claire">{{ {'admin':'Direction','eleve':'Élève','enseignant':'Enseignant','parent':'Parent','editeur':'Éditeur'}.get(u.role, u.role) }}</span></div>
+      {% endfor %}
+    </div>
+    {% for action, titre, role in [('affecter','Affecter un enseignant à une classe','enseignant'),('lier','Relier un parent à un enfant','parent')] %}
+    <details class="panneau-depliable">
+      <summary>{{ titre }}</summary>
+      <form method="post" class="formulaire">
+        {{ jeton() }}<input type="hidden" name="action" value="{{ action }}">
+        <div class="champs-deux">
+          <label>{{ 'Enseignant' if role == 'enseignant' else 'Parent' }} <select name="user_id" required><option value="">Choisir</option>{% for u in users if u.role == role %}<option value="{{ u.id }}">{{ u.nom }}</option>{% endfor %}</select></label>
+          <label>{{ 'Classe' if role == 'enseignant' else 'Enfant' }} <select name="cible_id" required><option value="">Choisir</option>
+            {% if role == 'enseignant' %}{% for c in classes %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}
+            {% else %}{% for u in eleves %}<option value="{{ u.id }}">{{ u.nom }}</option>{% endfor %}{% endif %}</select></label>
+        </div>
+        <div><button class="bouton">Enregistrer</button></div>
+      </form>
+    </details>
+    {% endfor %}
+    <details class="panneau-depliable">
+      <summary>Réinitialiser un mot de passe</summary>
+      <form method="post" class="formulaire">
+        {{ jeton() }}<input type="hidden" name="action" value="reinit">
+        <div class="champs-deux">
+          <label>Compte <select name="user_id" required><option value="">Choisir un compte</option>{% for u in users if u.role != 'admin' %}<option value="{{ u.id }}">{{ u.nom }}</option>{% endfor %}</select></label>
+          <label>Nouveau mot de passe <input name="mdp" type="password" minlength="8" required></label>
+        </div>
+        <div><button class="bouton">Réinitialiser</button></div>
+      </form>
+    </details>
+  </section>
+</div>
+{% endblock %}

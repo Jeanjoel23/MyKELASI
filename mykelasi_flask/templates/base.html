@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titre %}MyKELASI{% endblock %} · MyKELASI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='interface.js') }}" defer></script>
+</head>
+{% from "ui.html" import icon, navitem with context %}
+{% set co = current_user.is_authenticated %}
+<body class="{{ 'application' if co else 'couverture' }}">
+{% if co %}
+  {% set utilitaire = request.endpoint in ('profil', 'paiement') %}
+  {% set retour = url_for('editeur') if current_user.role == 'editeur' else url_for('accueil') %}
+  <aside class="barre-laterale {{ 'barre-utilitaire' if utilitaire else '' }}">
+    <div class="barre-entete">
+      <a class="marque" href="{{ retour }}">
+        <img src="{{ url_for('static', filename='logo.jpg') }}" alt="">
+        <span class="marque-ordinateur"><strong>MyKELASI</strong><small>{{ vue.ecole.nom if vue.ecole else 'Cahier numérique' }}</small></span>
+        <span class="marque-mobile"><small>{{ vue.ecole.nom if vue.ecole else 'Cahier numérique' }}</small><strong>{{ {'admin':'Direction · Administration','enseignant':'Espace de ' ~ current_user.nom,'parent':'Cahier de la famille','eleve':'Cahier de ' ~ current_user.nom,'editeur':'Console éditeur'}.get(current_user.role, 'MyKELASI') }}</strong></span>
+      </a>
+      <a class="profil-mobile" href="{{ url_for('profil') }}" aria-label="Profil et paramètres">{{ icon('user', 20) }}</a>
+    </div>
+    <div class="fiche-laterale">
+      {% if current_user.role == 'admin' %}
+        <strong class="fiche-titre">Direction</strong>
+        <small class="fiche-detail">{{ vue.eleves }} élève{{ 's' if vue.eleves != 1 }} · {{ vue.classes }} classe{{ 's' if vue.classes != 1 }}</small>
+        <span class="pastille claire">{{ vue.ecole.code }}</span>
+      {% elif current_user.role == 'editeur' %}
+        <strong class="fiche-titre">Super Admin</strong>
+        <small class="fiche-detail">Éditeur SaaS</small>
+        <span class="pastille claire">MyKELASI</span>
+      {% elif current_user.role == 'enseignant' %}
+        <strong class="fiche-titre">{{ current_user.nom }}</strong>
+        <small class="fiche-detail">Enseignant</small>
+        <div class="mini-pastilles">{% for c in current_user.classes %}<span class="pastille claire">{{ c.nom }}</span>{% endfor %}</div>
+      {% else %}
+        <strong class="fiche-titre">{{ current_user.nom }}</strong>
+        <small class="fiche-detail">
+          {% if current_user.role == 'parent' %}Parent · {{ current_user.enfants|length }} élève{{ 's' if current_user.enfants|length != 1 }} relié{{ 's' if current_user.enfants|length != 1 }}
+          {% elif current_user.classe %}Classe : {{ current_user.classe.nom }}
+          {% else %}Élève{% endif %}
+        </small>
+        {% if vue.bloque %}<span class="pastille non">Accès suspendu</span>
+        {% else %}<span class="pastille ok">Abonnement actif</span>{% endif %}
+      {% endif %}
+    </div>
+    <nav class="navigation" aria-label="Navigation principale">
+      {% if request.endpoint == 'profil' %}
+        {{ navitem('Profil & paramètres', 'user', 'neutre', url_for('profil'), true) }}
+        {{ navitem('Retour au cahier', 'back', 'retour', retour) }}
+      {% elif request.endpoint == 'paiement' %}
+        {{ navitem('Abonnement', 'wallet', 'resultats', url_for('paiement'), true) }}
+        {{ navitem('Retour au cahier', 'back', 'retour', retour) }}
+      {% elif current_user.role == 'admin' and request.endpoint == 'gestion' %}
+        {{ navitem('Paiements', 'wallet', 'resultats', url_for('gestion', _anchor='paiements'), true, 'paiements') }}
+        {{ navitem('Classes', 'building', 'cours', url_for('gestion', _anchor='classes'), false, 'classes') }}
+        {{ navitem('Comptes', 'users', 'devoirs', url_for('gestion', _anchor='comptes'), false, 'comptes') }}
+        {{ navitem('Annonces', 'megaphone', 'annonces', url_for('accueil', rubrique='annonces', _anchor='annonces')) }}
+      {% elif current_user.role == 'editeur' %}
+        {{ navitem('Écoles & facturation', 'building', 'resultats', url_for('editeur', _anchor='ecoles'), true) }}
+        {{ navitem('Créer une école', 'plus', 'cours', url_for('editeur', _anchor='nouvelle'), false, '', 'nouvelle') }}
+      {% elif current_user.role == 'admin' %}
+        {{ navitem('Paiements', 'wallet', 'resultats', url_for('gestion', _anchor='paiements')) }}
+        {{ navitem('Classes', 'building', 'cours', url_for('gestion', _anchor='classes')) }}
+        {{ navitem('Comptes', 'users', 'devoirs', url_for('gestion', _anchor='comptes')) }}
+        {{ navitem('Annonces', 'megaphone', 'annonces', url_for('accueil', rubrique='annonces', _anchor='annonces'), true, 'annonces') }}
+      {% else %}
+        {% for ancre, nom, ic in [('devoirs','Devoirs','clipboard'),('cours','Cours','book'),('annonces','Annonces','megaphone'),('resultats','Notes (/20)' if current_user.role == 'enseignant' else 'Résultats','notes')] %}
+          {% if vue.bloque and request.endpoint == 'accueil' %}
+            {{ navitem(nom, ic, ancre, '', false, '', '', true) }}
+          {% else %}
+            {{ navitem(nom, ic, ancre, url_for('accueil', _anchor=ancre), loop.first, ancre) }}
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+    </nav>
+    <div class="barre-pied">
+      {% if not utilitaire %}
+        <a class="lien-profil" href="{{ url_for('profil') }}">{{ icon('user', 17) }} Profil & paramètres</a>
+      {% endif %}
+      <div class="pied-infos">
+        {% if current_user.role == 'admin' %}Tarif : 2 $/mois · 20 $/an
+        {% elif current_user.role == 'editeur' %}Console éditeur MyKELASI
+        {% elif current_user.role == 'enseignant' %}Enseignant · {{ current_user.classes|length }} classe{{ 's' if current_user.classes|length != 1 }}
+        {% else %}Abonnement : 2 $/mois · 20 $/an{% endif %}
+      </div>
+    </div>
+  </aside>
+{% endif %}
+<main class="{{ 'page' if co else 'page-couverture' }}">
+  {% for m in get_flashed_messages() %}<div class="message" role="alert">{{ m }}</div>{% endfor %}
+  {% block contenu %}{% endblock %}
+  {% if co %}<footer class="pied-mobile">MyKELASI · Cahier numérique scolaire</footer>{% endif %}
+</main>
+</body>
+</html>

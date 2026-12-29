@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, sortie with context %}
+{% block titre %}Cahier temporairement verrouillé{% endblock %}
+{% block contenu %}
+<header class="page-entete">
+  <div><p class="surtitre">{{ vue.ecole.nom }}</p><h1>{{ 'Cahier de ' ~ current_user.nom if current_user.role == 'eleve' else 'Cahier de la famille' }}</h1></div>
+  {{ sortie() }}
+</header>
+<div class="alerte alerte-rouge">
+  {{ icon('lock', 26) }}
+  <div><h2>Accès temporairement suspendu</h2><p>L’abonnement MyKELASI est expiré. Renouvelez-le pour retrouver les devoirs, les cours, les annonces et les résultats.</p></div>
+</div>
+<div class="profil-layout">
+  <section class="carte panneau">
+    <div class="rubrique-entete"><h2 class="titre-petit">Abonnement MyKELASI</h2><span class="pastille non">Expiré</span></div>
+    <div class="recap-ligne"><span>Abonnement mensuel<small>Accès complet au cahier</small></span><strong>2,00 $</strong></div>
+    <div class="recap-total texte-rouge"><strong>Total mensuel</strong><b>2,00 $</b></div>
+    <small>Formule annuelle : 20 $</small>
+  </section>
+  <section class="carte panneau fond-doux">
+    <h2 class="titre-petit">Débloquer le cahier</h2>
+    <p class="texte-doux">Accédez à la page de paiement pour régulariser votre abonnement.</p>
+    <a class="bouton bouton-principal pleine-largeur" href="{{ url_for('paiement') }}">{{ icon('arrow', 18) }} Aller à la page de paiement</a>
+    <a class="bouton secondaire pleine-largeur" href="{{ url_for('paiement') }}">Renseigner une transaction</a>
+  </section>
+</div>
+{% endblock %}

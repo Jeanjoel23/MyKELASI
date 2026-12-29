@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, jeton, sortie with context %}
+{% block titre %}Cahier numérique{% endblock %}
+{% block contenu %}
+{% set staff = current_user.role in ('admin', 'enseignant') %}
+{% set direction = current_user.role == 'admin' %}
+{% set premier = 'annonces' if direction else 'devoirs' %}
+<div data-tabs data-default-tab="{{ premier }}">
+  <header class="page-entete">
+    <div>
+      <p class="surtitre">
+        {% if direction %}{{ vue.ecole.nom }}
+        {% elif current_user.role == 'enseignant' %}{{ 'Classe active : ' ~ classes[0].nom if classes|length == 1 else 'Espace enseignant' }}
+        {% elif current_user.role == 'parent' %}Parent · {{ current_user.nom }}
+        {% elif current_user.classe %}Cahier de {{ current_user.classe.nom }}
+        {% else %}{{ vue.ecole.nom }}{% endif %}
+      </p>
+      <h1>{% if direction %}Annonces de l’école
+        {% elif current_user.role == 'enseignant' %}Espace de {{ current_user.nom }}
+        {% elif current_user.role == 'parent' and current_user.enfants|length == 1 %}Cahier de {{ current_user.enfants[0].nom }}
+        {% else %}Cahier de {{ current_user.nom }}{% endif %}</h1>
+    </div>
+    <div class="actions-entete">
+      {% if staff %}
+        {% for cle, type, libelle in [('devoirs','devoir','Publier un devoir'),('cours','cours','Publier un cours'),('annonces','annonce','Publier une annonce')] if not direction or cle == 'annonces' %}
+          <a href="#publication" class="bouton bouton-principal" data-for-tab="{{ cle }}" data-open="publication" data-publication-type="{{ type }}">{{ icon('plus', 18) }} {{ libelle }}</a>
+        {% endfor %}
+        {% if not direction %}<a href="#nouvelle-note" class="bouton bouton-principal" data-for-tab="resultats" data-open="nouvelle-note">{{ icon('plus', 18) }} Ajouter une note</a>{% endif %}
+      {% else %}{{ sortie() }}{% endif %}
+    </div>
+  </header>
+  {% if staff %}
+    <details class="atelier" id="publication">
+      <summary>{{ icon('edit', 18) }} Nouvelle publication</summary>
+      <form method="post" action="{{ url_for('publier') }}" class="formulaire" enctype="multipart/form-data">
+        {{ jeton() }}
+        <div class="champs-deux">
+          <label>Rubrique
+            <select name="type" id="type-publication">
+              {% if not direction %}<option value="devoir">Devoir</option><option value="cours">Cours</option>{% endif %}
+              <option value="annonce">Annonce</option>
+            </select>
+          </label>
+          <label>Classe
+            <select name="classe_id">
+              {% if direction %}<option value="">Toute l’école</option>{% endif %}
+              {% for c in classes %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}
+            </select>
+          </label>
+        </div>
+        <label>Titre <input name="titre" required maxlength="150" placeholder="Titre de la publication"></label>
+        <label>Message <textarea name="contenu" rows="3" placeholder="Consignes ou message"></textarea></label>
+        <div class="champs-deux">
+          <label>Fichier <input type="file" name="fichier" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.odt,.jpg,.jpeg,.png"><small>Devoirs et cours · 10 Mo maximum</small></label>
+          <label>À rendre le <input type="date" name="echeance"></label>
+        </div>
+        <div><button class="bouton bouton-principal">Publier</button></div>
+      </form>
+    </details>
+    {% if not direction %}
+    <details class="atelier" id="nouvelle-note">
+      <summary>{{ icon('notes', 18) }} Nouvelle note</summary>
+      <form method="post" action="{{ url_for('noter') }}" class="formulaire">
+        {{ jeton() }}
+        <label>Élève <select name="eleve_id" required><option value="">Choisir un élève</option>{% for e in eleves %}<option value="{{ e.id }}">{{ e.nom }}{% if e.classe %} · {{ e.classe.nom }}{% endif %}</option>{% endfor %}</select></label>
+        <div class="champs-deux">
+          <label>Matière <input name="matiere" required maxlength="80" placeholder="Ex. : Mathématiques"></label>
+          <label>Note sur 20 <input name="note" type="number" min="0" max="20" step="0.5" required placeholder="Ex. : 16,5"></label>
+        </div>
+        <div><button class="bouton bouton-principal">Enregistrer la note</button></div>
+      </form>
+    </details>
+    {% endif %}
+  {% endif %}
+  {% for type, ancre, nom in [('devoir','devoirs','Devoirs publiés' if staff else 'Devoirs à faire'),('cours','cours','Cours'),('annonce','annonces','Annonces')] if not direction or ancre == 'annonces' %}
+  <section class="rubrique rubrique-{{ ancre }}" id="{{ ancre }}" data-panel="{{ ancre }}">
+    {% set nombre = pubs|selectattr('type','equalto',type)|list|length %}
+    <div class="rubrique-entete"><h2>{{ nom }}</h2><span class="pastille nombre">{{ nombre }} {{ 'publiée' if type == 'annonce' and nombre == 1 else 'actif' if nombre == 1 else 'actifs' }}</span></div>
+    <div class="grille-publications">
+      {% for p in pubs if p.type == type %}
+      <article class="carte publication">
+        <div class="publication-entete">
+          <div><h3>{{ p.titre }}</h3><small>{{ p.classe.nom if p.classe else 'Toute l’école' }}{% if p.fichier %} · {{ p.fichier.nom }}{% endif %}</small></div>
+          {% if p.echeance %}<span class="pastille nombre">Pour le {{ p.echeance|date_courte }}</span>{% endif %}
+        </div>
+        {% if p.contenu %}<p class="publication-texte">{{ p.contenu }}</p>{% endif %}
+        {% if p.fichier or staff %}
+        <div class="publication-pied">
+          <small>{{ 'Pièce jointe' if p.fichier else 'Publication' }}</small>
+          <div class="actions-ligne">
+            {% if p.fichier %}<a class="bouton petit bouton-rubrique" href="{{ url_for('telecharger', pid=p.id) }}" title="{{ p.fichier.nom }}">{{ icon('download', 15) }} Télécharger</a>{% endif %}
+            {% if staff and (direction or p.classe_id in ids) %}
+              <form method="post" action="{{ url_for('supprimer', pid=p.id) }}" class="inline-form" data-confirm="Supprimer cette publication ?">
+                {{ jeton() }}<button class="bouton petit danger" title="Supprimer la publication">{{ icon('trash', 15) }} Supprimer</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
+      </article>
+      {% else %}
+      <div class="carte vide">{{ icon('clipboard', 24) }}<div><strong>Aucune publication pour le moment</strong><p>Les {{ 'devoirs' if type == 'devoir' else 'cours' if type == 'cours' else 'annonces' }} apparaîtront ici.</p></div></div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  {% if not direction %}
+  <section class="rubrique rubrique-resultats" id="resultats" data-panel="resultats">
+    <div class="rubrique-entete"><h2>{{ 'Notes (/20)' if staff else 'Résultats' }}</h2><span class="pastille nombre">{{ notes|length }} note{{ 's' if notes|length != 1 }}</span></div>
+    <div class="carte liste">
+      {% for r in notes %}
+      <div class="ligne-liste"><span><strong>{{ r.matiere }}</strong>{% if current_user.role != 'eleve' %}<small>{{ r.eleve.nom }}</small>{% endif %}</span>
+        <strong class="note-chiffree">{{ ('%g' % r.note)|replace('.', ',') }} / 20</strong></div>
+      {% else %}<div class="vide"><span>Aucune note pour le moment.</span></div>{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

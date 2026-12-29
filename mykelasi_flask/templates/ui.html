@@ -1,0 +1,45 @@
+{% macro icon(name, size=20) -%}
+<svg class="icone" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {% if name == 'book' %}<path d="M3 5.5c3-1.5 6-1.5 9 .5v14c-3-2-6-2-9-.5zM21 5.5c-3-1.5-6-1.5-9 .5v14c3-2 6-2 9-.5z"/><path d="M15 9c1.2-.6 2.4-.7 3.5-.4M15 12c1.2-.6 2.4-.7 3.5-.4"/>
+  {% elif name == 'clipboard' %}<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h6"/>
+  {% elif name == 'notes' %}<path d="M4 5h15M4 9h12M4 13h9M4 17h7M15 17l2 2 4-5"/>
+  {% elif name == 'megaphone' %}<path d="m3 10 13-5v14L3 14zM7 15l1 5h4l-2-5M19 9l2-1M19 15l2 1"/>
+  {% elif name == 'wallet' %}<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M15 14h3M6 4h12"/>
+  {% elif name == 'building' %}<path d="M3 21h18M5 21V8l7-5 7 5v13M9 11v2m6-2v2m-6 3v2m6-2v2"/>
+  {% elif name == 'users' %}<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/>
+  {% elif name == 'user' %}<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>
+  {% elif name == 'logout' %}<path d="M10 4H5v16h5M13 8l4 4-4 4M8 12h12"/>
+  {% elif name == 'arrow' %}<path d="M4 12h15m-6-6 6 6-6 6"/>
+  {% elif name == 'back' %}<path d="M20 12H5m6-6-6 6 6 6"/>
+  {% elif name == 'plus' %}<path d="M12 5v14M5 12h14"/>
+  {% elif name == 'download' %}<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+  {% elif name == 'trash' %}<path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 4v6m4-6v6"/>
+  {% elif name == 'lock' %}<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>
+  {% elif name == 'school' %}<path d="m2 9 10-5 10 5-10 5zM6 11v5c4 3 8 3 12 0v-5M21 10v6"/>
+  {% elif name == 'eye' %}<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>
+  {% elif name == 'phone' %}<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>
+  {% elif name == 'refresh' %}<path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/><path d="M12 8v4l3 2"/>
+  {% elif name == 'check' %}<path d="m5 12 4 4L19 6"/>
+  {% elif name == 'edit' %}<path d="m4 20 4-1 12-12-3-3L5 16zM14 7l3 3"/>
+  {% endif %}
+</svg>
+{%- endmacro %}
+
+{% macro jeton() -%}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{% macro sortie() -%}
+<form method="post" action="{{ url_for('deconnexion') }}" class="inline-form">
+  {{ jeton() }}
+  <button class="bouton secondaire" type="submit">{{ icon('logout', 18) }} Se déconnecter</button>
+</form>
+{%- endmacro %}
+
+{% macro navitem(nom, ic, couleur, href, actif=false, tab='', ouvrir='', bloque=false) -%}
+{% if bloque %}
+<span class="nav-item rubrique-{{ couleur }} verrouille" aria-disabled="true">{{ icon(ic, 18) }} <span>{{ nom }}</span>{{ icon('lock', 15) }}</span>
+{% else %}
+<a class="nav-item rubrique-{{ couleur }} {{ 'est-actif' if actif else '' }}" href="{{ href }}" {% if tab %}data-tab="{{ tab }}"{% endif %} {% if ouvrir %}data-open="{{ ouvrir }}"{% endif %}>{{ icon(ic, 18) }} <span>{{ nom }}</span></a>
+{% endif %}
+{%- endmacro %}
