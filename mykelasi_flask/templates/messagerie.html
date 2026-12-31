@@ -32,9 +32,9 @@
         <span class="avatar-mini">{{ cible.nom.split()[0][0]|upper }}{{ cible.nom.split()[-1][0]|upper if cible.nom.split()|length > 1 else '' }}</span>
         <div><h2>{{ cible.nom }}</h2><small>{% if current_user.role == 'enseignant' %}Élève · {{ cible.classe.nom if cible.classe else 'Sans classe' }}{% else %}Votre professeur{% endif %}</small></div>
       </header>
-      <div class="messages-fil" aria-live="polite">
+      <div class="messages-fil" aria-live="polite" data-live-feed="{{ url_for('messagerie', avec=cible.id, format='json') }}" data-current-user="{{ current_user.id }}" data-live-kind="private">
         {% for message in messages %}
-        <article class="bulle-message {{ 'message-moi' if message.expediteur_id == current_user.id else 'message-autre' }}">
+        <article class="bulle-message {{ 'message-moi' if message.expediteur_id == current_user.id else 'message-autre' }}" data-message-id="{{ message.id }}">
           <p>{{ message.contenu }}</p>
           <time datetime="{{ message.cree_le.isoformat() }}">{{ message.cree_le.strftime('%d/%m/%Y à %H:%M') }}</time>
         </article>
@@ -42,11 +42,12 @@
         <div class="vide"><div><strong>Commencez la conversation</strong><p>Écrivez un message à {{ cible.nom }}.</p></div></div>
         {% endfor %}
       </div>
-      <form method="post" class="formulaire formulaire-message">
+      <form method="post" class="formulaire formulaire-message" data-live-chat>
         {{ jeton() }}<input type="hidden" name="destinataire_id" value="{{ cible.id }}">
         <label class="sr-only" for="contenu-message">Votre message</label>
         <textarea id="contenu-message" name="contenu" rows="3" maxlength="4000" required placeholder="Écrire un message…"></textarea>
         <div class="actions-ligne"><small>4 000 caractères maximum</small><button class="bouton bouton-principal">{{ icon('arrow', 17) }} Envoyer</button></div>
+        <p class="message-retour" data-chat-feedback role="status"></p>
       </form>
     {% else %}
       <div class="conversation-vide">{{ icon('message', 32) }}<h2>Choisissez une conversation</h2><p>Sélectionnez un contact pour afficher les messages.</p></div>

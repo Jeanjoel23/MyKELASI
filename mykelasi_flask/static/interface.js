@@ -77,4 +77,84 @@ document.addEventListener("DOMContentLoaded", () => {
       if (operator) document.querySelector("[data-recap-operateur]").textContent = operator.value;
     });
   }
+
+  const liveThread = document.querySelector("[data-live-feed]");
+  const liveForm = document.querySelector("[data-live-chat]");
+  if (liveThread && liveForm) {
+    const currentUser = Number(liveThread.dataset.currentUser);
+    const feedback = liveForm.querySelector("[data-chat-feedback]");
+    const knownMessages = new Set(
+      [...liveThread.querySelectorAll("[data-message-id]")].map(item => Number(item.dataset.messageId))
+    );
+    const nearBottom = () => liveThread.scrollHeight - liveThread.scrollTop - liveThread.clientHeight < 120;
+
+    function addMessage(message) {
+      if (knownMessages.has(message.id)) return false;
+      knownMessages.add(message.id);
+      liveThread.querySelector(".vide")?.remove();
+      const article = document.createElement("article");
+      article.className = "bulle-message " + (message.sender_id === currentUser ? "message-moi" : "message-autre");
+      article.dataset.messageId = String(message.id);
+      if (liveThread.dataset.liveKind === "group" && message.sender_id !== currentUser) {
+        const author = document.createElement("strong");
+        author.className = "auteur-groupe";
+        author.textContent = message.sender_name;
+        article.append(author);
+      }
+      const content = document.createElement("p");
+      content.textContent = message.content;
+      const time = document.createElement("time");
+      time.dateTime = message.iso_time || "";
+      time.textContent = message.created_at;
+      article.append(content, time);
+      liveThread.append(article);
+      return true;
+    }
+
+    async function refreshMessages() {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await fetch(liveThread.dataset.liveFeed, {
+          headers: {"Accept": "application/json"},
+          cache: "no-store"
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        const shouldScroll = nearBottom();
+        let changed = false;
+        data.messages.forEach(message => { changed = addMessage(message) || changed; });
+        if (changed && shouldScroll) liveThread.scrollTop = liveThread.scrollHeight;
+      } catch (_) {
+        // Une prochaine vérification réessaiera si la connexion revient.
+      }
+    }
+
+    liveThread.scrollTop = liveThread.scrollHeight;
+    window.setInterval(refreshMessages, 2000);
+    liveForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = liveForm.querySelector("button[type=submit], button:not([type])");
+      const textarea = liveForm.querySelector("textarea[name=contenu]");
+      if (!textarea.value.trim()) return;
+      if (button) button.disabled = true;
+      if (feedback) feedback.textContent = "";
+      try {
+        const response = await fetch(liveForm.action || window.location.href, {
+          method: "POST",
+          body: new FormData(liveForm),
+          headers: {"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"}
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Le message n’a pas pu être envoyé.");
+        textarea.value = "";
+        await refreshMessages();
+        liveThread.scrollTop = liveThread.scrollHeight;
+        textarea.focus();
+      } catch (error) {
+        if (feedback) feedback.textContent = error.message || "Envoi impossible. Vérifie ta connexion.";
+      } finally {
+        if (button) button.disabled = false;
+      }
+    });
+  }
 });

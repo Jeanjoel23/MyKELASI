@@ -23,9 +23,9 @@
 </section>
 <div class="groupe-layout">
   <section class="carte conversation">
-    <div class="messages-fil" aria-live="polite">
+    <div class="messages-fil" aria-live="polite" data-live-feed="{{ url_for('messagerie_classe', classe_id=classe.id, format='json') }}" data-current-user="{{ current_user.id }}" data-live-kind="group">
       {% for message in messages %}
-      <article class="bulle-message {{ 'message-moi' if message.expediteur_id == current_user.id else 'message-autre' }}">
+      <article class="bulle-message {{ 'message-moi' if message.expediteur_id == current_user.id else 'message-autre' }}" data-message-id="{{ message.id }}">
         {% if message.expediteur_id != current_user.id %}<strong class="auteur-groupe">{{ message.expediteur.nom }}</strong>{% endif %}
         <p>{{ message.contenu }}</p>
         <time datetime="{{ message.cree_le.isoformat() }}">{{ message.cree_le.strftime('%d/%m/%Y à %H:%M') }}</time>
@@ -34,11 +34,12 @@
       <div class="vide"><div><strong>La discussion est ouverte</strong><p>Envoyez le premier message à la classe.</p></div></div>
       {% endfor %}
     </div>
-    <form method="post" class="formulaire formulaire-message">
+    <form method="post" class="formulaire formulaire-message" data-live-chat>
       {{ jeton() }}<input type="hidden" name="classe_id" value="{{ classe.id }}">
       <label class="sr-only" for="contenu-groupe">Votre message à la classe</label>
       <textarea id="contenu-groupe" name="contenu" rows="3" maxlength="4000" required placeholder="Écrire à toute la classe…"></textarea>
       <div class="actions-ligne"><small>Visible par tous les membres de {{ classe.nom }}</small><button class="bouton bouton-principal">{{ icon('arrow', 17) }} Envoyer à la classe</button></div>
+      <p class="message-retour" data-chat-feedback role="status"></p>
     </form>
   </section>
   <aside class="carte contacts-messages liste-participants">

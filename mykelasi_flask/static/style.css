@@ -286,3 +286,5 @@ input[type=radio]{accent-color:var(--resultat);margin:0}
  .groupe-layout{grid-template-columns:1fr}
  .groupe-en-tete{align-items:flex-start;flex-direction:column}
 }
+.message-retour{min-height:0;margin:0;color:#a20d16;font-size:13px}
+.message-retour:empty{display:none}

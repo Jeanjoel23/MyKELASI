@@ -4,7 +4,7 @@ from functools import wraps
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, abort, flash, redirect, render_template, request, send_from_directory, url_for
+from flask import Flask, abort, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
 from flask_login import (LoginManager, UserMixin, current_user, login_required,
                          login_user, logout_user)
 from flask_sqlalchemy import SQLAlchemy
@@ -470,11 +470,15 @@ def messagerie():
         if destinataire is None:
             abort(403)
         if not contenu or len(contenu) > 4000:
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return jsonify(error="Le message doit contenir entre 1 et 4 000 caractères."), 400
             flash("Le message doit contenir entre 1 et 4 000 caractères.")
             return redirect(url_for("messagerie", avec=destinataire.id))
         db.session.add(Message(expediteur_id=current_user.id,
                                destinataire_id=destinataire.id, contenu=contenu))
         db.session.commit()
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return jsonify(ok=True)
         return redirect(url_for("messagerie", avec=destinataire.id))
 
     cible_id = request.args.get("avec", type=int)
@@ -494,6 +498,15 @@ def messagerie():
             m.lu = True
         if a_lire:
             db.session.commit()
+        if request.args.get("format") == "json":
+            return jsonify(messages=[{
+                "id": m.id,
+                "sender_id": m.expediteur_id,
+                "sender_name": m.expediteur.nom,
+                "content": m.contenu,
+                "created_at": m.cree_le.strftime("%d/%m/%Y à %H:%M"),
+                "iso_time": m.cree_le.isoformat(),
+            } for m in messages])
     non_lus = {u.id: Message.query.filter_by(expediteur_id=u.id,
                                              destinataire_id=current_user.id,
                                              lu=False).count() for u in contacts}
@@ -519,11 +532,15 @@ def messagerie_classe():
     if request.method == "POST":
         contenu = request.form.get("contenu", "").strip()
         if not contenu or len(contenu) > 4000:
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return jsonify(error="Le message doit contenir entre 1 et 4 000 caractères."), 400
             flash("Le message doit contenir entre 1 et 4 000 caractères.")
             return redirect(url_for("messagerie_classe", classe_id=classe.id))
         db.session.add(MessageClasse(classe_id=classe.id, expediteur_id=moi.id,
                                      contenu=contenu))
         db.session.commit()
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return jsonify(ok=True)
         return redirect(url_for("messagerie_classe", classe_id=classe.id))
 
     participants = User.query.filter_by(ecole_id=moi.ecole_id, role="eleve",
@@ -534,6 +551,15 @@ def messagerie_classe():
     messages = MessageClasse.query.filter_by(classe_id=classe.id).order_by(
         MessageClasse.cree_le.desc(), MessageClasse.id.desc()).limit(300).all()
     messages.reverse()
+    if request.args.get("format") == "json":
+        return jsonify(messages=[{
+            "id": m.id,
+            "sender_id": m.expediteur_id,
+            "sender_name": m.expediteur.nom,
+            "content": m.contenu,
+            "created_at": m.cree_le.strftime("%d/%m/%Y à %H:%M"),
+            "iso_time": m.cree_le.isoformat(),
+        } for m in messages])
     return render_template("messagerie_classe.html", classes=classes,
                            classe=classe, participants=participants, messages=messages)
 
