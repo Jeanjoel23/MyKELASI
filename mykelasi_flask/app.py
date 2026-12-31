@@ -578,3 +578,35 @@ def creer_ecole(nom, identifiant, password):
     """Crée une école et son compte directeur."""
     ecole = nouvelle_ecole(nom, None, identifiant, password)
     click.echo(f"École créée. Code : {ecole.code}")
+
+
+def creer_comptes_demo():
+    """École de démonstration : créée seulement si les mots de passe sont fournis."""
+    mdps = {role: os.environ.get(f"DEMO_MDP_{role.upper()}")
+            for role in ("enseignant", "eleve", "parent")}
+    if not all(mdps.values()) or User.query.filter(
+            User.identifiant.in_([f"{role}.demo" for role in mdps])).first():
+        return
+    ecole = Ecole(nom="École Démo", code="ECOLE-DEMO")
+    db.session.add(ecole)
+    db.session.flush()
+    classe = Classe(ecole_id=ecole.id, nom="Classe Démo")
+    db.session.add(classe)
+    noms = {"enseignant": "Enseignant Démo", "eleve": "Élève Démo", "parent": "Parent Démo"}
+    comptes = {role: User(ecole_id=ecole.id, nom=noms[role], role=role,
+                          identifiant=f"{role}.demo", mdp=generate_password_hash(mdp))
+               for role, mdp in mdps.items()}
+    comptes["eleve"].classe = classe
+    comptes["enseignant"].classes.append(classe)
+    comptes["parent"].enfants.append(comptes["eleve"])
+    db.session.add_all(comptes.values())
+    db.session.flush()
+    # abonnement offert, sinon l'élève et le parent sont bloqués sur la page de paiement
+    db.session.add(Abonnement(eleve_id=comptes["eleve"].id, formule="annuel", montant=0,
+                              paye_le=date.today(), fin=ajouter_mois(date.today(), 12),
+                              reference="DEMO"))
+    db.session.commit()
+
+
+with app.app_context():
+    creer_comptes_demo()
