@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, jeton with context %}
+{% block titre %}Discussion de classe{% endblock %}
+{% block contenu %}
+<header class="page-entete">
+  <div><p class="surtitre">{{ vue.ecole.nom }} · Conversation collective</p><h1>Discussion de classe</h1></div>
+  <a class="bouton secondaire" href="{{ url_for('messagerie') }}">{{ icon('message', 18) }} Messages privés</a>
+</header>
+{% if current_user.role == 'enseignant' and classes|length > 1 %}
+<form method="get" class="carte panneau formulaire filtre-presence">
+  <label>Choisir une classe
+    <select name="classe_id" onchange="this.form.submit()">
+      {% for c in classes %}<option value="{{ c.id }}" {{ 'selected' if classe and c.id == classe.id }}>{{ c.nom }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+{% endif %}
+{% if classe %}
+<section class="carte panneau groupe-en-tete">
+  <div><p class="surtitre">Espace collectif</p><h2>{{ classe.nom }}</h2>
+    <p class="texte-doux">Les élèves de cette classe et leurs professeurs affectés peuvent participer à la conversation.</p></div>
+  <span class="pastille nombre">{{ participants|length }} participant{{ 's' if participants|length != 1 }}</span>
+</section>
+<div class="groupe-layout">
+  <section class="carte conversation">
+    <div class="messages-fil" aria-live="polite">
+      {% for message in messages %}
+      <article class="bulle-message {{ 'message-moi' if message.expediteur_id == current_user.id else 'message-autre' }}">
+        {% if message.expediteur_id != current_user.id %}<strong class="auteur-groupe">{{ message.expediteur.nom }}</strong>{% endif %}
+        <p>{{ message.contenu }}</p>
+        <time datetime="{{ message.cree_le.isoformat() }}">{{ message.cree_le.strftime('%d/%m/%Y à %H:%M') }}</time>
+      </article>
+      {% else %}
+      <div class="vide"><div><strong>La discussion est ouverte</strong><p>Envoyez le premier message à la classe.</p></div></div>
+      {% endfor %}
+    </div>
+    <form method="post" class="formulaire formulaire-message">
+      {{ jeton() }}<input type="hidden" name="classe_id" value="{{ classe.id }}">
+      <label class="sr-only" for="contenu-groupe">Votre message à la classe</label>
+      <textarea id="contenu-groupe" name="contenu" rows="3" maxlength="4000" required placeholder="Écrire à toute la classe…"></textarea>
+      <div class="actions-ligne"><small>Visible par tous les membres de {{ classe.nom }}</small><button class="bouton bouton-principal">{{ icon('arrow', 17) }} Envoyer à la classe</button></div>
+    </form>
+  </section>
+  <aside class="carte contacts-messages liste-participants">
+    <h2>Membres de la classe</h2>
+    {% for personne in participants %}
+    <div class="contact-message">
+      <span class="avatar-mini">{{ personne.nom.split()[0][0]|upper }}{{ personne.nom.split()[-1][0]|upper if personne.nom.split()|length > 1 else '' }}</span>
+      <span class="contact-texte"><strong>{{ personne.nom }}</strong>
+        <small>{{ 'Professeur' if personne.role == 'enseignant' else 'Élève' }}</small></span>
+    </div>
+    {% else %}<p class="texte-doux">Aucun membre n’est encore rattaché à cette classe.</p>{% endfor %}
+  </aside>
+</div>
+{% else %}
+<div class="carte vide"><div><strong>Aucune classe disponible</strong><p>Demandez à la direction de créer une classe et d’y affecter votre compte.</p></div></div>
+{% endif %}
+{% endblock %}

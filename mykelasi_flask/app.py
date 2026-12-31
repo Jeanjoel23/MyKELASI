@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 
 import click
+from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, send_from_directory, url_for
 from flask_login import (LoginManager, UserMixin, current_user, login_required,
                          login_user, logout_user)
@@ -12,13 +13,21 @@ from sqlalchemy import inspect, text
 from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
-database_url = os.environ.get("DATABASE_URL", "sqlite:///mykelasi.db")
+load_dotenv()
+database_url = (os.environ.get("SUPABASE_DB_URL") or
+                os.environ.get("DATABASE_URL") or "sqlite:///mykelasi.db")
 if database_url.startswith("postgres://"):
     database_url = database_url.replace("postgres://", "postgresql://", 1)
+if (database_url.startswith("postgresql://") and "supabase" in database_url
+        and "sslmode=" not in database_url):
+    database_url += "&sslmode=require" if "?" in database_url else "?sslmode=require"
+if database_url.startswith("postgresql://"):
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
 
 app.config.update(
     SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
     SQLALCHEMY_DATABASE_URI=database_url,
+    SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1",
@@ -89,7 +98,7 @@ class Fichier(db.Model):
 
 EXTENSIONS = {".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx",
               ".odt", ".jpg", ".jpeg", ".png"}
-DOSSIER = os.path.join(app.instance_path, "fichiers")
+DOSSIER = os.environ.get("UPLOAD_FOLDER") or os.path.join(app.instance_path, "fichiers")
 os.makedirs(DOSSIER, exist_ok=True)
 
 
@@ -101,7 +110,7 @@ class Resultat(db.Model):
     eleve = db.relationship(User)
 
 
-TARIFS = {"mensuel": (2, 1), "annuel": (20, 12)}  # (prix en $, durée en mois)
+TARIFS = {"mensuel": (5, 1), "annuel": (50, 12)}  # prix et durée en mois
 
 
 class Abonnement(db.Model):
@@ -130,6 +139,41 @@ class Redevance(db.Model):
     ecole_id = db.Column(db.ForeignKey("ecole.id"), nullable=False)
     mois = db.Column(db.String(7), nullable=False)
     montant = db.Column(db.Integer, nullable=False)
+
+
+class Message(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    expediteur_id = db.Column(db.ForeignKey("user.id"), nullable=False, index=True)
+    destinataire_id = db.Column(db.ForeignKey("user.id"), nullable=False, index=True)
+    contenu = db.Column(db.Text, nullable=False)
+    cree_le = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    lu = db.Column(db.Boolean, nullable=False, default=False)
+    expediteur = db.relationship(User, foreign_keys=[expediteur_id])
+    destinataire = db.relationship(User, foreign_keys=[destinataire_id])
+
+
+class MessageClasse(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    classe_id = db.Column(db.ForeignKey("classe.id"), nullable=False, index=True)
+    expediteur_id = db.Column(db.ForeignKey("user.id"), nullable=False, index=True)
+    contenu = db.Column(db.Text, nullable=False)
+    cree_le = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    classe = db.relationship(Classe)
+    expediteur = db.relationship(User)
+
+
+class Presence(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    eleve_id = db.Column(db.ForeignKey("user.id"), nullable=False, index=True)
+    classe_id = db.Column(db.ForeignKey("classe.id"), nullable=False)
+    enseignant_id = db.Column(db.ForeignKey("user.id"), nullable=False)
+    jour = db.Column(db.Date, nullable=False, index=True)
+    statut = db.Column(db.String(12), nullable=False)
+    note = db.Column(db.String(240), nullable=False, default="")
+    eleve = db.relationship(User, foreign_keys=[eleve_id])
+    enseignant = db.relationship(User, foreign_keys=[enseignant_id])
+    classe = db.relationship(Classe)
+    __table_args__ = (db.UniqueConstraint("eleve_id", "jour", name="uq_presence_eleve_jour"),)
 
 
 def activer(eleve, formule, reference):
@@ -166,7 +210,8 @@ def donnees_interface():
     aujourd_hui = date.today()
     annee = aujourd_hui.year if aujourd_hui.month >= 8 else aujourd_hui.year - 1
     vue = {"aujourdhui": aujourd_hui, "annee": f"{annee}–{annee + 1}",
-           "ecole": None, "fins": {}, "eleves": 0, "classes": 0, "bloque": False}
+           "ecole": None, "fins": {}, "eleves": 0, "classes": 0,
+           "bloque": False, "messages_non_lus": 0}
     if current_user.is_authenticated:
         vue["ecole"] = db.session.get(Ecole, current_user.ecole_id)
         if current_user.role == "admin":
@@ -176,6 +221,11 @@ def donnees_interface():
             eleves = [current_user] if current_user.role == "eleve" else current_user.enfants
             vue["fins"] = {e.id: fin_abonnement(e) for e in eleves}
             vue["bloque"] = not any(fin and fin > aujourd_hui for fin in vue["fins"].values())
+        if current_user.role in ("eleve", "enseignant"):
+            vue["messages_non_lus"] = Message.query.filter_by(
+                destinataire_id=current_user.id, lu=False).count()
+        else:
+            vue["messages_non_lus"] = 0
     return {"vue": vue}
 
 
@@ -397,6 +447,170 @@ def noter():
     return redirect(url_for("accueil", _anchor="resultats"))
 
 
+def interlocuteurs():
+    moi = current_user
+    if moi.role == "enseignant":
+        classes = {c.id for c in moi.classes}
+        return User.query.filter_by(ecole_id=moi.ecole_id, role="eleve").order_by(User.nom).all(), classes
+    classe = moi.classe_id
+    enseignants = User.query.filter_by(ecole_id=moi.ecole_id, role="enseignant").order_by(User.nom).all()
+    contacts = [u for u in enseignants if classe and any(c.id == classe for c in u.classes)]
+    return contacts, {classe} if classe else set()
+
+
+@app.route("/messagerie", methods=["GET", "POST"])
+@roles("eleve", "enseignant")
+def messagerie():
+    contacts, classes = interlocuteurs()
+    par_id = {u.id: u for u in contacts
+              if current_user.role != "enseignant" or u.classe_id in classes}
+    if request.method == "POST":
+        destinataire = par_id.get(request.form.get("destinataire_id", type=int))
+        contenu = request.form.get("contenu", "").strip()
+        if destinataire is None:
+            abort(403)
+        if not contenu or len(contenu) > 4000:
+            flash("Le message doit contenir entre 1 et 4 000 caractères.")
+            return redirect(url_for("messagerie", avec=destinataire.id))
+        db.session.add(Message(expediteur_id=current_user.id,
+                               destinataire_id=destinataire.id, contenu=contenu))
+        db.session.commit()
+        return redirect(url_for("messagerie", avec=destinataire.id))
+
+    cible_id = request.args.get("avec", type=int)
+    cible = par_id.get(cible_id) if cible_id else (contacts[0] if contacts else None)
+    if cible_id and cible is None:
+        abort(404)
+    messages = []
+    if cible:
+        messages = Message.query.filter(db.or_(
+            db.and_(Message.expediteur_id == current_user.id,
+                    Message.destinataire_id == cible.id),
+            db.and_(Message.expediteur_id == cible.id,
+                    Message.destinataire_id == current_user.id)
+        )).order_by(Message.cree_le, Message.id).all()
+        a_lire = [m for m in messages if m.destinataire_id == current_user.id and not m.lu]
+        for m in a_lire:
+            m.lu = True
+        if a_lire:
+            db.session.commit()
+    non_lus = {u.id: Message.query.filter_by(expediteur_id=u.id,
+                                             destinataire_id=current_user.id,
+                                             lu=False).count() for u in contacts}
+    return render_template("messagerie.html", contacts=contacts, cible=cible,
+                           messages=messages, non_lus=non_lus)
+
+
+@app.route("/messagerie/classe", methods=["GET", "POST"])
+@roles("eleve", "enseignant")
+def messagerie_classe():
+    moi = current_user
+    classes = (list(moi.classes) if moi.role == "enseignant" else
+               [moi.classe] if moi.classe else [])
+    classe_id = request.values.get("classe_id", type=int)
+    classe = next((c for c in classes if c.id == classe_id), None) if classe_id else (
+        classes[0] if classes else None)
+    if classe_id and classe is None:
+        abort(403)
+    if classe is None:
+        return render_template("messagerie_classe.html", classes=classes,
+                               classe=None, participants=[], messages=[])
+
+    if request.method == "POST":
+        contenu = request.form.get("contenu", "").strip()
+        if not contenu or len(contenu) > 4000:
+            flash("Le message doit contenir entre 1 et 4 000 caractères.")
+            return redirect(url_for("messagerie_classe", classe_id=classe.id))
+        db.session.add(MessageClasse(classe_id=classe.id, expediteur_id=moi.id,
+                                     contenu=contenu))
+        db.session.commit()
+        return redirect(url_for("messagerie_classe", classe_id=classe.id))
+
+    participants = User.query.filter_by(ecole_id=moi.ecole_id, role="eleve",
+                                        classe_id=classe.id).order_by(User.nom).all()
+    enseignants = User.query.filter_by(ecole_id=moi.ecole_id, role="enseignant").order_by(User.nom).all()
+    professeurs = [u for u in enseignants if any(c.id == classe.id for c in u.classes)]
+    participants = professeurs + participants
+    messages = MessageClasse.query.filter_by(classe_id=classe.id).order_by(
+        MessageClasse.cree_le.desc(), MessageClasse.id.desc()).limit(300).all()
+    messages.reverse()
+    return render_template("messagerie_classe.html", classes=classes,
+                           classe=classe, participants=participants, messages=messages)
+
+
+STATUTS_PRESENCE = {"present", "absent", "retard", "justifie"}
+
+
+@app.route("/presence", methods=["GET", "POST"])
+@roles("admin", "enseignant", "eleve", "parent")
+def presence():
+    moi = current_user
+    gestion = moi.role in ("admin", "enseignant")
+    classes = (Classe.query.filter_by(ecole_id=moi.ecole_id).order_by(Classe.nom).all()
+               if moi.role == "admin" else list(moi.classes) if moi.role == "enseignant" else [])
+    eleves = []
+
+    if request.method == "POST":
+        if not gestion:
+            abort(403)
+        classe_id = request.form.get("classe_id", type=int)
+        classe = next((c for c in classes if c.id == classe_id), None)
+        if classe is None:
+            abort(403)
+        try:
+            jour = date.fromisoformat(champ("jour"))
+        except ValueError:
+            abort(400)
+        if jour > date.today():
+            abort(400)
+        eleves = User.query.filter_by(ecole_id=moi.ecole_id, role="eleve",
+                                      classe_id=classe.id).order_by(User.nom).all()
+        for e in eleves:
+            statut = request.form.get(f"statut_{e.id}", "")
+            if statut not in STATUTS_PRESENCE:
+                abort(400)
+            entree = Presence.query.filter_by(eleve_id=e.id, jour=jour).first()
+            if entree is None:
+                entree = Presence(eleve_id=e.id, classe_id=classe.id,
+                                  enseignant_id=moi.id, jour=jour, statut=statut)
+                db.session.add(entree)
+            else:
+                entree.classe_id = classe.id
+                entree.enseignant_id = moi.id
+                entree.statut = statut
+            entree.note = request.form.get(f"note_{e.id}", "").strip()[:240]
+        db.session.commit()
+        flash(f"Présences enregistrées pour le {jour.strftime('%d/%m/%Y')}.")
+        return redirect(url_for("presence", classe_id=classe.id, jour=jour.isoformat()))
+
+    try:
+        jour = date.fromisoformat(request.args.get("jour", date.today().isoformat()))
+    except ValueError:
+        jour = date.today()
+    classe_id = request.args.get("classe_id", type=int)
+    classe = next((c for c in classes if c.id == classe_id), None) if classe_id else (classes[0] if classes else None)
+    enregistrements = {}
+    if gestion:
+        if classe:
+            eleves = User.query.filter_by(ecole_id=moi.ecole_id, role="eleve",
+                                          classe_id=classe.id).order_by(User.nom).all()
+            enregistrements = {p.eleve_id: p for p in Presence.query.filter_by(
+                classe_id=classe.id, jour=jour).all()}
+    else:
+        eleves = [moi] if moi.role == "eleve" else sorted(moi.enfants, key=lambda e: e.nom.lower())
+        enregistrements = {p.eleve_id: p for p in Presence.query.filter(
+            Presence.eleve_id.in_([e.id for e in eleves])).order_by(Presence.jour.desc()).all()}
+    if gestion and classe:
+        historique = Presence.query.filter_by(classe_id=classe.id).order_by(
+            Presence.jour.desc(), Presence.id.desc()).limit(40).all()
+    else:
+        historique = Presence.query.filter(Presence.eleve_id.in_([e.id for e in eleves])).order_by(
+            Presence.jour.desc(), Presence.id.desc()).limit(60).all()
+    return render_template("presence.html", classes=classes, classe=classe, jour=jour,
+                           eleves=eleves, enregistrements=enregistrements,
+                           historique=historique, statuts=STATUTS_PRESENCE)
+
+
 @app.route("/gestion", methods=["GET", "POST"])
 @roles("admin")
 def gestion():
@@ -550,13 +764,13 @@ def editeur():
             if e is None:
                 abort(404)
             if not Redevance.query.filter_by(ecole_id=e.id, mois=mois).first():
-                db.session.add(Redevance(ecole_id=e.id, mois=mois, montant=actifs(e) * 2))
+                db.session.add(Redevance(ecole_id=e.id, mois=mois, montant=actifs(e) * TARIFS["mensuel"][0]))
                 db.session.commit()
         return redirect(url_for("editeur"))
     lignes = []
     for e in Ecole.query.filter(Ecole.code != "MYKELASI").all():
         n = actifs(e)
-        lignes.append({"ecole": e, "actifs": n, "du": n * 2,
+        lignes.append({"ecole": e, "actifs": n, "du": n * TARIFS["mensuel"][0],
                        "regle": Redevance.query.filter_by(ecole_id=e.id, mois=mois).first() is not None})
     return render_template("editeur.html", lignes=lignes)
 

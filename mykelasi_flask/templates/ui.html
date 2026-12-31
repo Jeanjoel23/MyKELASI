@@ -3,6 +3,9 @@
   {% if name == 'book' %}<path d="M3 5.5c3-1.5 6-1.5 9 .5v14c-3-2-6-2-9-.5zM21 5.5c-3-1.5-6-1.5-9 .5v14c3-2 6-2 9-.5z"/><path d="M15 9c1.2-.6 2.4-.7 3.5-.4M15 12c1.2-.6 2.4-.7 3.5-.4"/>
   {% elif name == 'clipboard' %}<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h6"/>
   {% elif name == 'notes' %}<path d="M4 5h15M4 9h12M4 13h9M4 17h7M15 17l2 2 4-5"/>
+  {% elif name == 'message' %}<path d="M21 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-5.5A7.5 7.5 0 1 1 21 11.5z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/>
+  {% elif name == 'group' %}<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/>
+  {% elif name == 'calendar' %}<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01"/>
   {% elif name == 'megaphone' %}<path d="m3 10 13-5v14L3 14zM7 15l1 5h4l-2-5M19 9l2-1M19 15l2 1"/>
   {% elif name == 'wallet' %}<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M15 14h3M6 4h12"/>
   {% elif name == 'building' %}<path d="M3 21h18M5 21V8l7-5 7 5v13M9 11v2m6-2v2m-6 3v2m6-2v2"/>
@@ -40,6 +43,6 @@
 {% if bloque %}
 <span class="nav-item rubrique-{{ couleur }} verrouille" aria-disabled="true">{{ icon(ic, 18) }} <span>{{ nom }}</span>{{ icon('lock', 15) }}</span>
 {% else %}
-<a class="nav-item rubrique-{{ couleur }} {{ 'est-actif' if actif else '' }}" href="{{ href }}" {% if tab %}data-tab="{{ tab }}"{% endif %} {% if ouvrir %}data-open="{{ ouvrir }}"{% endif %}>{{ icon(ic, 18) }} <span>{{ nom }}</span></a>
+<a class="nav-item rubrique-{{ couleur }} {{ 'est-actif' if actif else '' }}" href="{{ href }}" {% if tab %}data-tab="{{ tab }}"{% endif %} {% if ouvrir %}data-open="{{ ouvrir }}"{% endif %}>{{ icon(ic, 18) }} <span>{{ nom }}</span>{% if nom == 'Messagerie' and vue.messages_non_lus %}<b class="badge-nav">{{ vue.messages_non_lus }}</b>{% endif %}</a>
 {% endif %}
 {%- endmacro %}

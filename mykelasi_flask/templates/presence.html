@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, jeton with context %}
+{% block titre %}Présences{% endblock %}
+{% block contenu %}
+<header class="page-entete">
+  <div><p class="surtitre">{{ vue.ecole.nom }} · Suivi scolaire</p>
+    <h1>{{ 'Pointage des présences' if current_user.role in ('admin','enseignant') else 'Mes présences' }}</h1></div>
+</header>
+{% if current_user.role in ('admin','enseignant') %}
+  <form method="get" class="carte panneau formulaire filtre-presence">
+    <div class="champs-deux">
+      <label>Classe
+        <select name="classe_id" required>
+          {% for c in classes %}<option value="{{ c.id }}" {{ 'selected' if classe and classe.id == c.id }}>{{ c.nom }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Date
+        <input type="date" name="jour" value="{{ jour.isoformat() }}" max="{{ vue.aujourdhui.isoformat() }}" required>
+      </label>
+    </div>
+    <div><button class="bouton secondaire">{{ icon('calendar', 17) }} Afficher la classe</button></div>
+  </form>
+  {% if classe %}
+  <section class="rubrique rubrique-cours">
+    <div class="rubrique-entete"><h2>{{ classe.nom }} · {{ jour.strftime('%d/%m/%Y') }}</h2><span class="pastille nombre">{{ eleves|length }} élève{{ 's' if eleves|length != 1 }}</span></div>
+    {% if eleves %}
+    <form method="post" class="carte liste formulaire-pointage">
+      {{ jeton() }}<input type="hidden" name="classe_id" value="{{ classe.id }}">
+      <input type="hidden" name="jour" value="{{ jour.isoformat() }}">
+      {% for e in eleves %}
+        {% set enregistrement = enregistrements.get(e.id) %}
+        <div class="presence-ligne">
+          <div><strong>{{ e.nom }}</strong><small>{{ e.identifiant }}</small></div>
+          <label class="sr-only" for="statut-{{ e.id }}">Présence de {{ e.nom }}</label>
+          <select id="statut-{{ e.id }}" name="statut_{{ e.id }}" required>
+            {% if not enregistrement %}<option value="" selected disabled>Choisir le statut</option>{% endif %}
+            <option value="present" {{ 'selected' if enregistrement and enregistrement.statut == 'present' }}>Présent</option>
+            <option value="absent" {{ 'selected' if enregistrement and enregistrement.statut == 'absent' }}>Absent</option>
+            <option value="retard" {{ 'selected' if enregistrement and enregistrement.statut == 'retard' }}>En retard</option>
+            <option value="justifie" {{ 'selected' if enregistrement and enregistrement.statut == 'justifie' }}>Absence justifiée</option>
+          </select>
+          <label class="sr-only" for="note-{{ e.id }}">Note pour {{ e.nom }}</label>
+          <input id="note-{{ e.id }}" name="note_{{ e.id }}" maxlength="240" placeholder="Remarque facultative" value="{{ enregistrement.note if enregistrement else '' }}">
+        </div>
+      {% endfor %}
+      <div class="pointage-pied"><small>Le pointage existant de cette date sera mis à jour.</small><button class="bouton bouton-principal">{{ icon('check', 18) }} Enregistrer les présences</button></div>
+    </form>
+    {% else %}
+      <div class="carte vide"><div><strong>Aucun élève dans cette classe</strong><p>Créez un compte élève depuis l’administration pour commencer le pointage.</p></div></div>
+    {% endif %}
+  </section>
+  {% else %}
+    <div class="carte vide"><div><strong>Aucune classe affectée</strong><p>Demandez à la direction de créer une classe et de vous y affecter.</p></div></div>
+  {% endif %}
+{% endif %}
+<section class="rubrique rubrique-resultats">
+  <div class="rubrique-entete"><h2>{{ 'Derniers pointages' if current_user.role in ('admin','enseignant') else 'Historique des présences' }}</h2></div>
+  <div class="carte liste">
+    {% for p in historique %}
+    <div class="ligne-liste presence-historique">
+      <span><strong>{% if current_user.role in ('admin','enseignant') %}{{ p.eleve.nom }}{% else %}{{ p.classe.nom }}{% endif %}</strong>
+        <small>{{ p.jour.strftime('%d/%m/%Y') }}{% if p.note %} · {{ p.note }}{% endif %}</small></span>
+      <span class="pastille {{ 'ok' if p.statut == 'present' else 'non' if p.statut == 'absent' else 'nombre' }}">{{ {'present':'Présent','absent':'Absent','retard':'En retard','justifie':'Absence justifiée'}.get(p.statut, p.statut) }}</span>
+    </div>
+    {% else %}<div class="vide"><div><strong>Aucun pointage enregistré</strong><p>Les présences saisies apparaîtront ici.</p></div></div>{% endfor %}
+  </div>
+</section>
+{% endblock %}

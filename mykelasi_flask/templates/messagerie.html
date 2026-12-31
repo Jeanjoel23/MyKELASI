@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, jeton with context %}
+{% block titre %}Messagerie{% endblock %}
+{% block contenu %}
+<header class="page-entete">
+  <div><p class="surtitre">{{ vue.ecole.nom }} · Échanges privés</p>
+    <h1>Messagerie</h1></div>
+  <a class="bouton bouton-principal" href="{{ url_for('messagerie_classe') }}">{{ icon('group', 18) }} Discussion de classe</a>
+</header>
+<div class="messagerie-layout">
+  <aside class="carte contacts-messages" aria-label="Conversations">
+    <h2>Conversations</h2>
+    {% for personne in contacts %}
+    <a class="contact-message {{ 'selectionne' if cible and cible.id == personne.id else '' }}"
+       href="{{ url_for('messagerie', avec=personne.id) }}">
+      <span class="avatar-mini">{{ personne.nom.split()[0][0]|upper }}{{ personne.nom.split()[-1][0]|upper if personne.nom.split()|length > 1 else '' }}</span>
+      <span class="contact-texte"><strong>{{ personne.nom }}</strong>
+        <small>{% if current_user.role == 'enseignant' %}{{ personne.classe.nom if personne.classe else 'Élève' }}{% else %}Enseignant{% endif %}</small></span>
+      {% if non_lus.get(personne.id) %}<span class="pastille nombre">{{ non_lus.get(personne.id) }}</span>{% endif %}
+    </a>
+    {% else %}
+    <div class="vide">
+      {{ icon('message', 24) }}
+      <div><strong>Aucune conversation disponible</strong>
+        <p>{% if current_user.role == 'enseignant' %}Aucun élève n’est inscrit dans vos classes.{% else %}La direction n’a pas encore affecté de professeur à votre classe.{% endif %}</p></div>
+    </div>
+    {% endfor %}
+  </aside>
+  <section class="carte conversation">
+    {% if cible %}
+      <header class="conversation-entete">
+        <span class="avatar-mini">{{ cible.nom.split()[0][0]|upper }}{{ cible.nom.split()[-1][0]|upper if cible.nom.split()|length > 1 else '' }}</span>
+        <div><h2>{{ cible.nom }}</h2><small>{% if current_user.role == 'enseignant' %}Élève · {{ cible.classe.nom if cible.classe else 'Sans classe' }}{% else %}Votre professeur{% endif %}</small></div>
+      </header>
+      <div class="messages-fil" aria-live="polite">
+        {% for message in messages %}
+        <article class="bulle-message {{ 'message-moi' if message.expediteur_id == current_user.id else 'message-autre' }}">
+          <p>{{ message.contenu }}</p>
+          <time datetime="{{ message.cree_le.isoformat() }}">{{ message.cree_le.strftime('%d/%m/%Y à %H:%M') }}</time>
+        </article>
+        {% else %}
+        <div class="vide"><div><strong>Commencez la conversation</strong><p>Écrivez un message à {{ cible.nom }}.</p></div></div>
+        {% endfor %}
+      </div>
+      <form method="post" class="formulaire formulaire-message">
+        {{ jeton() }}<input type="hidden" name="destinataire_id" value="{{ cible.id }}">
+        <label class="sr-only" for="contenu-message">Votre message</label>
+        <textarea id="contenu-message" name="contenu" rows="3" maxlength="4000" required placeholder="Écrire un message…"></textarea>
+        <div class="actions-ligne"><small>4 000 caractères maximum</small><button class="bouton bouton-principal">{{ icon('arrow', 17) }} Envoyer</button></div>
+      </form>
+    {% else %}
+      <div class="conversation-vide">{{ icon('message', 32) }}<h2>Choisissez une conversation</h2><p>Sélectionnez un contact pour afficher les messages.</p></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
