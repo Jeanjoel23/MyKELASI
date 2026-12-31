@@ -582,6 +582,10 @@ def creer_ecole(nom, identifiant, password):
 
 def creer_comptes_demo():
     """École de démonstration : créée seulement si les mots de passe sont fournis."""
+    ancienne = Ecole.query.filter_by(code="ECOLE-DEMO").first()
+    if ancienne and not Ecole.query.filter_by(code="ECOLE-1").first():
+        ancienne.code = "ECOLE-1"
+        db.session.commit()
     mdps = {role: os.environ.get(f"DEMO_MDP_{role.upper()}")
             for role in ("enseignant", "eleve", "parent")}
     if not all(mdps.values()) or User.query.filter(
