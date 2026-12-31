@@ -10,6 +10,7 @@ from flask_login import (LoginManager, UserMixin, current_user, login_required,
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf.csrf import CSRFProtect
 from sqlalchemy import inspect, text
+from sqlalchemy.orm import joinedload, selectinload
 from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
@@ -195,13 +196,23 @@ def fin_abonnement(eleve):
         Abonnement.eleve_id == eleve.id).scalar()
 
 
+def fins_abonnements(eleve_ids):
+    if not eleve_ids:
+        return {}
+    lignes = db.session.query(Abonnement.eleve_id, db.func.max(Abonnement.fin)).filter(
+        Abonnement.eleve_id.in_(eleve_ids)).group_by(Abonnement.eleve_id).all()
+    return dict(lignes)
+
+
 def abonne(eleve):
     fin = fin_abonnement(eleve)
     return fin is not None and fin > date.today()
 
 
 def enfants_actifs():
-    return [e for e in current_user.enfants if abonne(e)]
+    enfants = current_user.enfants
+    fins = fins_abonnements([e.id for e in enfants])
+    return [e for e in enfants if fins.get(e.id) and fins[e.id] > date.today()]
 
 
 @app.context_processor
@@ -219,7 +230,7 @@ def donnees_interface():
             vue["classes"] = Classe.query.filter_by(ecole_id=current_user.ecole_id).count()
         elif current_user.role in ("eleve", "parent"):
             eleves = [current_user] if current_user.role == "eleve" else current_user.enfants
-            vue["fins"] = {e.id: fin_abonnement(e) for e in eleves}
+            vue["fins"] = fins_abonnements([e.id for e in eleves])
             vue["bloque"] = not any(fin and fin > aujourd_hui for fin in vue["fins"].values())
         if current_user.role in ("eleve", "enseignant"):
             vue["messages_non_lus"] = Message.query.filter_by(
@@ -359,8 +370,9 @@ def accueil():
         notes = notes.filter(User.id.in_([e.id for e in enfants_actifs()]))
     return render_template(
         "accueil.html",
-        pubs=pubs.order_by(Publication.id.desc()).all(),
-        notes=notes.order_by(Resultat.id.desc()).all(),
+        pubs=pubs.options(joinedload(Publication.classe), joinedload(Publication.fichier))
+            .order_by(Publication.id.desc()).all(),
+        notes=notes.options(joinedload(Resultat.eleve)).order_by(Resultat.id.desc()).all(),
         classes=classes.all(), eleves=eleves.all(), ids=ids)
 
 
@@ -451,10 +463,15 @@ def interlocuteurs():
     moi = current_user
     if moi.role == "enseignant":
         classes = {c.id for c in moi.classes}
-        return User.query.filter_by(ecole_id=moi.ecole_id, role="eleve").order_by(User.nom).all(), classes
+        contacts = (User.query.options(joinedload(User.classe))
+                    .filter_by(ecole_id=moi.ecole_id, role="eleve")
+                    .order_by(User.nom).all())
+        return contacts, classes
     classe = moi.classe_id
-    enseignants = User.query.filter_by(ecole_id=moi.ecole_id, role="enseignant").order_by(User.nom).all()
-    contacts = [u for u in enseignants if classe and any(c.id == classe for c in u.classes)]
+    contacts = (User.query.join(affectation, affectation.c.user_id == User.id)
+                .filter(User.ecole_id == moi.ecole_id, User.role == "enseignant",
+                        affectation.c.classe_id == classe)
+                .order_by(User.nom).all()) if classe else []
     return contacts, {classe} if classe else set()
 
 
@@ -487,12 +504,18 @@ def messagerie():
         abort(404)
     messages = []
     if cible:
-        messages = Message.query.filter(db.or_(
+        apres = request.args.get("after", 0, type=int)
+        requete = Message.query.options(joinedload(Message.expediteur)).filter(db.or_(
             db.and_(Message.expediteur_id == current_user.id,
                     Message.destinataire_id == cible.id),
             db.and_(Message.expediteur_id == cible.id,
                     Message.destinataire_id == current_user.id)
-        )).order_by(Message.cree_le, Message.id).all()
+        ))
+        if apres:
+            messages = requete.filter(Message.id > apres).order_by(Message.id).all()
+        else:
+            messages = requete.order_by(Message.id.desc()).limit(300).all()
+            messages.reverse()
         a_lire = [m for m in messages if m.destinataire_id == current_user.id and not m.lu]
         for m in a_lire:
             m.lu = True
@@ -507,9 +530,9 @@ def messagerie():
                 "created_at": m.cree_le.strftime("%d/%m/%Y à %H:%M"),
                 "iso_time": m.cree_le.isoformat(),
             } for m in messages])
-    non_lus = {u.id: Message.query.filter_by(expediteur_id=u.id,
-                                             destinataire_id=current_user.id,
-                                             lu=False).count() for u in contacts}
+    non_lus = dict(db.session.query(Message.expediteur_id, db.func.count(Message.id))
+                   .filter(Message.destinataire_id == current_user.id, Message.lu.is_(False))
+                   .group_by(Message.expediteur_id).all())
     return render_template("messagerie.html", contacts=contacts, cible=cible,
                            messages=messages, non_lus=non_lus)
 
@@ -545,12 +568,19 @@ def messagerie_classe():
 
     participants = User.query.filter_by(ecole_id=moi.ecole_id, role="eleve",
                                         classe_id=classe.id).order_by(User.nom).all()
-    enseignants = User.query.filter_by(ecole_id=moi.ecole_id, role="enseignant").order_by(User.nom).all()
-    professeurs = [u for u in enseignants if any(c.id == classe.id for c in u.classes)]
+    professeurs = (User.query.join(affectation, affectation.c.user_id == User.id)
+                   .filter(User.ecole_id == moi.ecole_id, User.role == "enseignant",
+                           affectation.c.classe_id == classe.id)
+                   .order_by(User.nom).all())
     participants = professeurs + participants
-    messages = MessageClasse.query.filter_by(classe_id=classe.id).order_by(
-        MessageClasse.cree_le.desc(), MessageClasse.id.desc()).limit(300).all()
-    messages.reverse()
+    apres = request.args.get("after", 0, type=int)
+    requete = MessageClasse.query.options(joinedload(MessageClasse.expediteur)).filter_by(
+        classe_id=classe.id)
+    if apres:
+        messages = requete.filter(MessageClasse.id > apres).order_by(MessageClasse.id).all()
+    else:
+        messages = requete.order_by(MessageClasse.id.desc()).limit(300).all()
+        messages.reverse()
     if request.args.get("format") == "json":
         return jsonify(messages=[{
             "id": m.id,
@@ -624,14 +654,16 @@ def presence():
                 classe_id=classe.id, jour=jour).all()}
     else:
         eleves = [moi] if moi.role == "eleve" else sorted(moi.enfants, key=lambda e: e.nom.lower())
-        enregistrements = {p.eleve_id: p for p in Presence.query.filter(
-            Presence.eleve_id.in_([e.id for e in eleves])).order_by(Presence.jour.desc()).all()}
+        enregistrements = {}
     if gestion and classe:
-        historique = Presence.query.filter_by(classe_id=classe.id).order_by(
+        enregistrements = {p.eleve_id: p for p in Presence.query.filter_by(
+            classe_id=classe.id, jour=jour).all()}
+        historique = Presence.query.options(joinedload(Presence.eleve)).filter_by(classe_id=classe.id).order_by(
             Presence.jour.desc(), Presence.id.desc()).limit(40).all()
     else:
-        historique = Presence.query.filter(Presence.eleve_id.in_([e.id for e in eleves])).order_by(
-            Presence.jour.desc(), Presence.id.desc()).limit(60).all()
+        historique = (Presence.query.options(joinedload(Presence.classe))
+                      .filter(Presence.eleve_id.in_([e.id for e in eleves]))
+                      .order_by(Presence.jour.desc(), Presence.id.desc()).limit(60).all())
     return render_template("presence.html", classes=classes, classe=classe, jour=jour,
                            eleves=eleves, enregistrements=enregistrements,
                            historique=historique, statuts=STATUTS_PRESENCE)
@@ -701,15 +733,19 @@ def gestion():
         rubrique = "paiements" if action in ("valider", "refuser", "abonner") else (
             "classes" if action == "classe" else "comptes")
         return redirect(url_for("gestion", _anchor=rubrique))
+    users = (User.query.filter_by(ecole_id=ecole).options(
+        joinedload(User.classe), selectinload(User.classes), selectinload(User.enfants))
+        .order_by(User.nom).all())
+    eleve_ids = [u.id for u in users if u.role == "eleve"]
     return render_template(
         "gestion.html",
         code=db.session.get(Ecole, ecole).code,
-        demandes=DemandePaiement.query.join(User).filter(
+        demandes=DemandePaiement.query.options(joinedload(DemandePaiement.eleve)).join(User).filter(
             User.ecole_id == ecole, DemandePaiement.statut == "en attente").all(),
-        fins={u.id: fin_abonnement(u) for u in User.query.filter_by(ecole_id=ecole, role="eleve")},
+        fins=fins_abonnements(eleve_ids),
         tarifs=TARIFS,
         classes=Classe.query.filter_by(ecole_id=ecole).all(),
-        users=User.query.filter_by(ecole_id=ecole).order_by(User.nom).all())
+        users=users)
 
 
 @app.route("/profil", methods=["GET", "POST"])
@@ -751,7 +787,7 @@ def paiement():
         return redirect(url_for("paiement"))
     return render_template(
         "paiement.html", eleves=eleves, tarifs=TARIFS, operateurs=operateurs,
-        demandes=DemandePaiement.query.filter(
+        demandes=DemandePaiement.query.options(joinedload(DemandePaiement.eleve)).filter(
             DemandePaiement.eleve_id.in_([e.id for e in eleves])).all())
 
 
@@ -793,11 +829,15 @@ def editeur():
                 db.session.add(Redevance(ecole_id=e.id, mois=mois, montant=actifs(e) * TARIFS["mensuel"][0]))
                 db.session.commit()
         return redirect(url_for("editeur"))
-    lignes = []
-    for e in Ecole.query.filter(Ecole.code != "MYKELASI").all():
-        n = actifs(e)
-        lignes.append({"ecole": e, "actifs": n, "du": n * TARIFS["mensuel"][0],
-                       "regle": Redevance.query.filter_by(ecole_id=e.id, mois=mois).first() is not None})
+    ecoles = Ecole.query.filter(Ecole.code != "MYKELASI").all()
+    comptes_actifs = dict(db.session.query(User.ecole_id, db.func.count(db.func.distinct(Abonnement.eleve_id)))
+                          .join(Abonnement, Abonnement.eleve_id == User.id)
+                          .filter(Abonnement.fin > date.today())
+                          .group_by(User.ecole_id).all())
+    reglees = {r.ecole_id for r in Redevance.query.filter_by(mois=mois).all()}
+    lignes = [{"ecole": e, "actifs": comptes_actifs.get(e.id, 0),
+               "du": comptes_actifs.get(e.id, 0) * TARIFS["mensuel"][0],
+               "regle": e.id in reglees} for e in ecoles]
     return render_template("editeur.html", lignes=lignes)
 
 

@@ -86,11 +86,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const knownMessages = new Set(
       [...liveThread.querySelectorAll("[data-message-id]")].map(item => Number(item.dataset.messageId))
     );
+    let lastMessageId = Math.max(0, ...knownMessages);
     const nearBottom = () => liveThread.scrollHeight - liveThread.scrollTop - liveThread.clientHeight < 120;
 
     function addMessage(message) {
       if (knownMessages.has(message.id)) return false;
       knownMessages.add(message.id);
+      lastMessageId = Math.max(lastMessageId, message.id);
       liveThread.querySelector(".vide")?.remove();
       const article = document.createElement("article");
       article.className = "bulle-message " + (message.sender_id === currentUser ? "message-moi" : "message-autre");
@@ -114,7 +116,9 @@ document.addEventListener("DOMContentLoaded", () => {
     async function refreshMessages() {
       if (document.visibilityState !== "visible") return;
       try {
-        const response = await fetch(liveThread.dataset.liveFeed, {
+        const feedUrl = new URL(liveThread.dataset.liveFeed, window.location.href);
+        if (lastMessageId) feedUrl.searchParams.set("after", String(lastMessageId));
+        const response = await fetch(feedUrl, {
           headers: {"Accept": "application/json"},
           cache: "no-store"
         });
