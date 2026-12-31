@@ -587,9 +587,11 @@ def creer_comptes_demo():
     if not all(mdps.values()) or User.query.filter(
             User.identifiant.in_([f"{role}.demo" for role in mdps])).first():
         return
-    ecole = Ecole(nom="École Démo", code="ECOLE-DEMO")
-    db.session.add(ecole)
-    db.session.flush()
+    ecole = Ecole.query.filter_by(code="ECOLE-1").first()
+    if ecole is None:
+        ecole = Ecole(nom="École Démo", code="ECOLE-1")
+        db.session.add(ecole)
+        db.session.flush()
     classe = Classe(ecole_id=ecole.id, nom="Classe Démo")
     db.session.add(classe)
     noms = {"enseignant": "Enseignant Démo", "eleve": "Élève Démo", "parent": "Parent Démo"}
